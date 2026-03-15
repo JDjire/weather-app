@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import SearchBar from './components/SearchBar';
 import WeatherCard from './components/WeatherCard';
@@ -10,30 +10,7 @@ function App() {
   const [error, setError] = useState('');
   const [bgColor, setBgColor] = useState('from-blue-400 to-blue-600');
 
-  const fetchWeather = async (city) => {
-    setLoading(true);
-    setError('');
-    
-    try {
-      const response = await axios.get(`/api/weather?city=${city}`);
-      setWeatherData(response.data);
-      updateTheme(response.data.condition);
-      
-      // Save to local storage for search history
-      saveToHistory(response.data.city); // use normalized city name from API
-    } catch (err) {
-      if (err.response && err.response.data && err.response.data.error) {
-        setError(err.response.data.error);
-      } else {
-        setError('Failed to fetch weather data. Please try again.');
-      }
-      setWeatherData(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateTheme = (condition) => {
+  const updateTheme = useCallback((condition) => {
     const conditionMap = {
       'Clear': 'from-blue-300 to-yellow-300', // sunny
       'Clouds': 'from-gray-400 to-gray-600',
@@ -53,13 +30,36 @@ function App() {
     };
     
     setBgColor(conditionMap[condition] || 'from-blue-400 to-blue-600');
-  };
+  }, []);
 
-  const saveToHistory = (city) => {
+  const saveToHistory = useCallback((city) => {
     const history = JSON.parse(localStorage.getItem('weatherSearchHistory')) || [];
     const newHistory = [city, ...history.filter(c => c.toLowerCase() !== city.toLowerCase())].slice(0, 5);
     localStorage.setItem('weatherSearchHistory', JSON.stringify(newHistory));
-  };
+  }, []);
+
+  const fetchWeather = useCallback(async (city) => {
+    setLoading(true);
+    setError('');
+    
+    try {
+      const response = await axios.get(`/api/weather?city=${city}`);
+      setWeatherData(response.data);
+      updateTheme(response.data.condition);
+      
+      // Save to local storage for search history
+      saveToHistory(response.data.city); // use normalized city name from API
+    } catch (err) {
+      if (err.response?.data?.error) {
+        setError(err.response.data.error);
+      } else {
+        setError('Failed to fetch weather data. Please try again.');
+      }
+      setWeatherData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [saveToHistory, updateTheme]);
 
   // Load last searched city on mount
   useEffect(() => {
@@ -70,10 +70,13 @@ function App() {
       // Default to a city
       fetchWeather('London');
     }
-  }, []);
+  }, [fetchWeather]);
 
   return (
-    <div className={`min-h-screen bg-gradient-to-br ${bgColor} transition-colors duration-1000 ease-in-out py-10 px-4 flex flex-col items-center justify-center font-sans`}>
+    <div className={`relative min-h-screen bg-gradient-to-br ${bgColor} transition-colors duration-1000 ease-in-out py-10 px-4 flex flex-col items-center justify-center font-sans`}>
+      <div className="absolute top-5 left-5 z-10 h-11 w-11 rounded-xl bg-white/20 border border-white/40 backdrop-blur-sm shadow-lg flex items-center justify-center">
+        <span className="text-white font-black text-sm tracking-wider">JD</span>
+      </div>
       <div className="w-full max-w-2xl animate-fade-in">
         <h1 className="text-4xl md:text-5xl font-bold text-white text-center mb-8 tracking-tight drop-shadow-lg">
           Weather Forecast
@@ -98,9 +101,9 @@ function App() {
           <div className="mt-8 pt-6 border-t border-white border-opacity-20 text-center text-white opacity-80 max-w-md mx-auto">
             <p className="text-sm mb-3 font-medium tracking-wide uppercase">Recent Searches</p>
             <div className="flex flex-wrap justify-center gap-2">
-              {JSON.parse(localStorage.getItem('weatherSearchHistory')).map((city, index) => (
+              {JSON.parse(localStorage.getItem('weatherSearchHistory')).map((city) => (
                 <button
-                  key={index}
+                  key={city}
                   onClick={() => fetchWeather(city)}
                   className="px-4 py-1.5 bg-white bg-opacity-10 hover:bg-opacity-30 rounded-full text-sm font-medium transition-all shadow-sm border border-white border-opacity-20 backdrop-blur-sm"
                 >
